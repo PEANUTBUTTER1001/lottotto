@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="524" height="36" viewBox="0 0 524 36" role="img" aria-label="버전 1.0.0, Android 8.0 이상, 회원가입 없이 이용">
+  <g font-family="Malgun Gothic, Apple SD Gothic Neo, sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+    <rect width="104" height="36" rx="18" fill="#EEEDF9"/>
+    <text x="52" y="23" fill="#3B37C4">버전 1.0.0</text>
+    <rect x="114" width="188" height="36" rx="18" fill="#F1F3F6"/>
+    <text x="208" y="23" fill="#444856">Android 8.0 이상</text>
+    <rect x="312" width="212" height="36" rx="18" fill="#E9F4EE"/>
+    <text x="418" y="23" fill="#26705B">회원가입 없이 이용</text>
+  </g>
+</svg>
