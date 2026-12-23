@@ -6,6 +6,8 @@ import kr.lottotto.app.domain.Judgement
 import kr.lottotto.app.domain.PickCondition
 import kr.lottotto.app.domain.PickFix
 import kr.lottotto.app.domain.PickMode
+import kr.lottotto.app.domain.RankTally
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -29,8 +31,7 @@ object Fmt {
     /** 오후 8:35 */
     fun time(i: Instant): String {
         val t = z(i)
-        val h = t.hour
-        return "${if (h < 12) "오전" else "오후"} ${if (h % 12 == 0) 12 else h % 12}:${t.minute.toString().padStart(2, '0')}"
+        return clock(t.hour, t.minute)
     }
 
     /** 11월 21일 오후 8:35 */
@@ -38,6 +39,13 @@ object Fmt {
 
     /** 2026년 11월 21일 오후 8:35 */
     fun full(i: Instant): String = "${z(i).year}년 ${mdt(i)}"
+
+    /** 구매 마감까지: 2일 8시간 / 하루가 안 남으면 8시간 5분 / 마감 뒤에는 판매 마감. */
+    fun saleLeft(d: Duration?): String = when {
+        d == null -> "판매 마감"
+        d.toDays() > 0 -> "${d.toDays()}일 ${d.toHours() % 24}시간"
+        else -> "${d.toHours()}시간 ${d.toMinutes() % 60}분"
+    }
 
     fun roundDate(round: Int) = DrawSchedule.drawDate(round)
 
@@ -81,7 +89,32 @@ object Fmt {
         return p.joinToString(" · ")
     }
 
-    fun rank(j: Judgement) = if (j.rank > 0) "${j.rank}등" else "당첨 없음"
+    fun rank(j: Judgement) = if (j.rank > 0) "${j.rank}등" else "낙첨"
+
+    /** 4등 1게임 · 5등 2게임 / 낙첨 */
+    fun tally(t: RankTally): String = if (!t.won) "낙첨" else t.byRank.entries.joinToString(" · ") { "${it.key}등 ${it.value}게임" }
+
+    /** 등수만: 4등 · 5등 / 낙첨 (보관함, R6). */
+    fun ranksOnly(t: RankTally): String = if (!t.won) "낙첨" else t.byRank.keys.joinToString(" · ") { "${it}등" }
+
+    /** 당첨금 합계. 자료가 없는 등수가 있으면 그 사실을 함께 알린다 (R12). 낙첨이면 null. */
+    fun amount(t: RankTally): String? = when {
+        !t.won -> null
+        t.unknownRanks.isEmpty() -> won(t.amount)
+        t.amount == 0L -> "당첨금 확인 중"
+        else -> "${won(t.amount)} · ${t.unknownRanks.joinToString("·")}등 당첨금 확인 중"
+    }
+
+    fun tallyWithAmount(t: RankTally): String = listOfNotNull(tally(t), amount(t)).joinToString(" · ")
+
+    private val DAY = arrayOf("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
+
+    /** 요일 이름. [day]는 월=1 … 일=7. */
+    fun dayName(day: Int) = DAY[day - 1]
+    fun dayShort(day: Int) = WD[day - 1]
+
+    /** 오후 6:00 */
+    fun clock(hour: Int, minute: Int) = "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}:${minute.toString().padStart(2, '0')}"
 
     /** `2등 · 보너스` 병기 포함. */
     fun rankLong(j: Judgement) = rank(j) + if (j.rank == 2) " · 보너스" else ""

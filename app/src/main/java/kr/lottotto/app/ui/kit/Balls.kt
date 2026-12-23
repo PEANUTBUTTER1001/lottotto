@@ -1,9 +1,12 @@
 package kr.lottotto.app.ui.kit
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +57,36 @@ private const val MAX_BALL_SCALE = 1.5f
 @Composable
 fun ballScale(): Float = minOf(LocalDensity.current.fontScale, MAX_BALL_SCALE)
 
+/** 이 지름(dp)보다 작은 공은 그림자 없이 음영만 넣는다 (작은 공이 번져 보이지 않게). */
+private const val SHADOW_FROM = 38f
+
+/** 공 입체감 (R23): 왼쪽 위 빛 + 오른쪽 아래 옅은 음영 + 오른쪽 아래 그림자. 숫자 대비를 위해 음영은 20%까지만. */
+private fun Modifier.ball3d(color: Color, dark: Boolean, shadow: Boolean): Modifier = drawWithCache {
+    val d = size.minDimension
+    val r = d / 2
+    val hi = Brush.radialGradient(
+        0f to Color.White.copy(alpha = if (dark) BallShade.HI_ALPHA_DARK else BallShade.HI_ALPHA), BallShade.HI_END to Color.White.copy(alpha = 0f),
+        center = Offset(d * BallShade.HI_X, d * BallShade.HI_Y), radius = d * BallShade.HI_R,
+    )
+    val lo = Brush.radialGradient(
+        BallShade.LO_START to Color.Transparent, 1f to Color.Black.copy(alpha = BallShade.LO_ALPHA),
+        center = Offset(d * BallShade.LO_X, d * BallShade.LO_Y), radius = d * BallShade.LO_R,
+    )
+    // 빛이 왼쪽 위에서 오므로 그림자는 오른쪽 아래로만 나온다
+    val drop = 2.5.dp.toPx()
+    val blur = 2.5.dp.toPx()
+    val shadowAt = Offset(r + drop, r + drop)
+    val sc = if (dark) Color.Black.copy(alpha = 0.6f) else Color(0xFF141828).copy(alpha = 0.28f)
+    val sr = r + 1.dp.toPx()
+    val shadowBrush = Brush.radialGradient((r - blur) / sr to sc, 1f to sc.copy(alpha = 0f), center = shadowAt, radius = sr)
+    onDrawBehind {
+        if (shadow) drawCircle(shadowBrush, sr, shadowAt)
+        drawCircle(color, r)
+        drawCircle(lo, r)
+        drawCircle(hi, r)
+    }
+}
+
 /** [diameter]를 주면 그 크기로 그리고 글자도 같은 비율로 줄인다 (한 줄 맞춤용). */
 @Composable
 fun Ball(n: Int, size: BallSize, ghost: Boolean = false, modifier: Modifier = Modifier, diameter: Float? = null) {
@@ -61,7 +95,7 @@ fun Ball(n: Int, size: BallSize, ghost: Boolean = false, modifier: Modifier = Mo
     val scale = dv / size.diameter
     val d = dv.dp
     val base = modifier.size(d)
-    val m = if (ghost) base.border(2.dp, lc.lineStrong, CircleShape) else base.background(BallColors.of(n), CircleShape)
+    val m = if (ghost) base.border(2.dp, lc.lineStrong, CircleShape) else base.ball3d(BallColors.of(n), lc.dark, shadow = dv >= SHADOW_FROM)
     Box(m, contentAlignment = Alignment.Center) {
         Text(
             "$n",
@@ -88,6 +122,8 @@ fun BallRow(
     hits: Set<Int>? = null,
     label: String = "",
     showBonusCap: Boolean = true,
+    /** 보너스 공과 `보너스` 글자 사이 여백(dp). */
+    bonusCapGap: Int = 0,
     animKey: Int? = null,
     center: Boolean = false,
     /** true면 줄 폭을 끝까지 채우도록 공을 키운다 (최대 [FILL_MAX_BALL]dp). 양 끝이 위아래 글자와 같은 여백에 맞춰진다. */
@@ -118,7 +154,7 @@ fun BallRow(
                     Box(Modifier.width(PLUS_W.dp).height(d.dp), contentAlignment = Alignment.Center) {
                         Text("+", color = lc.text3, fontWeight = FontWeight.Bold)
                     }
-                    BonusBall(bonus, size, showBonusCap, d)
+                    BonusBall(bonus, size, showBonusCap, bonusCapGap, d)
                 }
             }
         } else {
@@ -137,7 +173,7 @@ fun BallRow(
                         Box(Modifier.size(want.dp), contentAlignment = Alignment.Center) {
                             Text("+", color = lc.text3, fontWeight = FontWeight.Bold)
                         }
-                        BonusBall(bonus, size, showBonusCap, want)
+                        BonusBall(bonus, size, showBonusCap, bonusCapGap, want)
                     }
                 }
             }
@@ -153,7 +189,7 @@ private const val FILL_MAX_BALL = 64f
 
 /** 보너스 공 + `보너스` 글자. 글자 폭은 공 지름에 맞춰 크기를 정한다 (공보다 넓어져 잘리거나 줄이 밀리지 않게). */
 @Composable
-private fun BonusBall(bonus: Int, size: BallSize, showCap: Boolean, d: Float) {
+private fun BonusBall(bonus: Int, size: BallSize, showCap: Boolean, capGap: Int, d: Float) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Ball(bonus, size, diameter = d)
         if (showCap) {
@@ -163,9 +199,10 @@ private fun BonusBall(bonus: Int, size: BallSize, showCap: Boolean, d: Float) {
             val style = remember(d, density) {
                 val w = measurer.measure("보너스", base).size.width.toFloat()
                 val target = with(density) { d.dp.toPx() } * 0.98f // 반올림으로 끝 글자가 잘리지 않게 약간 여유
-                base.copy(fontSize = (15f * target / w).sp)
+                // 큰 글씨 배율은 글자 크기마다 달라 픽셀로 계산한 뒤 되돌린다
+                base.copy(fontSize = with(density) { (base.fontSize.toPx() * target / w).toSp() })
             }
-            Text("보너스", Modifier.width(d.dp), style = style, color = lc.text3, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            Text("보너스", Modifier.padding(top = capGap.dp).width(d.dp), style = style, color = lc.text3, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
     }
 }

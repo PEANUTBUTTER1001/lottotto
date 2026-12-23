@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kr.lottotto.app.data.JsonFileStore
 import kr.lottotto.app.domain.Draw
@@ -38,6 +40,11 @@ class DrawRepository(
 
     val canRefresh: Boolean get() = source.available
 
+    private val loadLock = Mutex()
+
+    /** 화면·알림·위젯 중 먼저 필요한 쪽이 한 번만 적재한다. */
+    suspend fun ensureLoaded() = loadLock.withLock { if (!_state.value.loaded) load() }
+
     /** 번들 시드 + 캐시를 검증해 적재. */
     suspend fun load() = withContext(Dispatchers.IO) {
         val seed = seedJson()?.let { runCatching { JsonFileStore.JSON.decodeFromString(DrawFile.serializer(), it) }.getOrNull() }
@@ -55,7 +62,18 @@ class DrawRepository(
     suspend fun refresh() {
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
-        val error: String? = when {
+        try {
+            val error = fetchPending()
+            _state.update { it.copy(error = error) }
+        } finally {
+            // 확인 도중 작업이 취소돼도 다음 확인이 막히지 않게 한다
+            _state.update { it.copy(refreshing = false) }
+        }
+    }
+
+    /** 필요한 회차를 받아 반영한다. 실패하면 안내 문구, 성공하면 null. */
+    private suspend fun fetchPending(): String? =
+        when {
             !isOnline() -> "인터넷에 연결되어 있지 않습니다."
             !source.available -> "새 결과를 받을 주소가 아직 설정되지 않았습니다."
             else -> {
@@ -74,8 +92,6 @@ class DrawRepository(
                 }
             }
         }
-        _state.update { it.copy(refreshing = false, error = error) }
-    }
 
     /** 새 회차·누락 회차·당첨금이 빠진 최근 회차가 있어 원격 확인이 필요한지. */
     fun needsRefresh(): Boolean = source.available && pendingRange() != null

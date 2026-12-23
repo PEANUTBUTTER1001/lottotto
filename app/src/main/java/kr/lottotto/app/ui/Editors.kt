@@ -48,14 +48,25 @@ object CondEditor {
     }
 }
 
+/** 직접 입력 화면의 쓰임: 바로 확인 · 구매한 용지 저장 · 게임 묶음 저장. */
+enum class ManualMode { CHECK, SAVE, GAME }
+
 /** 직접 입력 상태 (A~E 최대 5게임). 순수 함수 — TEST-008. */
 data class ManualInput(
     val round: Int,
     val games: List<List<Int>> = listOf(emptyList()),
     val active: Int = 0,
     val msg: String? = null,
+    val mode: ManualMode = ManualMode.CHECK,
 ) {
-    val complete: Boolean get() = games.all { it.size == 6 }
+    /** 저장·확인할 게임. 게임 묶음은 비워 둔 게임을 뺀다 (R3). */
+    val filled: List<List<Int>> get() = (if (mode == ManualMode.GAME) games.filter { it.isNotEmpty() } else games).map { it.sorted() }
+
+    val complete: Boolean get() = filled.isNotEmpty() && filled.all { it.size == 6 }
+
+    /** 숫자를 덜 고른 첫 게임 (게임 묶음 안내용). */
+    val partial: Int? get() = games.indexOfFirst { it.isNotEmpty() && it.size < 6 }.takeIf { it >= 0 }
+
     val canAdd: Boolean get() = games.size < MAX_GAMES
 
     fun select(i: Int) = copy(active = i.coerceIn(0, games.lastIndex), msg = null)

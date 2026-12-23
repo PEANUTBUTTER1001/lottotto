@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,7 +59,7 @@ fun HomeScreen(env: Env) {
     val vm = env.vm
     val next = DrawSchedule.nextRound(env.now)
     // 이번 회차 당첨번호를 홈 맨 위에 당첨번호 탭과 같은 모양으로 둔다 (다음 추첨 안내는 바로 아래).
-    DrawSummary(env)
+    DrawSummary(env, showSaleLeft = true)
     Text(
         "다음 추첨 ${next}회 · ${Fmt.mdw(DrawSchedule.drawDate(next))}",
         Modifier.padding(top = 12.dp, bottom = 12.dp),
@@ -70,7 +71,7 @@ fun HomeScreen(env: Env) {
 
 /** 홈·당첨번호 공통 최신 회차 요약 (두 화면이 같은 모양). 미확정이면 `지난 회차 당첨번호`로 전환 (AC-007). */
 @Composable
-fun DrawSummary(env: Env) {
+fun DrawSummary(env: Env, showSaleLeft: Boolean = false) {
     val st = env.status
     val d = env.draws
     if (st == DrawStatus.Initial) {
@@ -96,24 +97,53 @@ fun DrawSummary(env: Env) {
     }
     if (w == null) return
     val label = if (st == DrawStatus.Ok) "이번 회차 당첨번호" else "지난 회차 당첨번호"
-    DrawHero(env, w.round, label, if (st == DrawStatus.Ok) "결과 보내기" else "${w.round}회 결과 보내기")
+    DrawHero(env, w.round, label, if (st == DrawStatus.Ok) "결과 보내기" else "${w.round}회 결과 보내기", showSaleLeft)
+}
+
+/** 다음 회차 구매 마감(토요일 오후 8시)까지 남은 시간. 홈에서만 보인다. */
+private const val SALE_LABEL = "구매 남은 시간"
+
+@Composable
+private fun SaleLeft(left: String, modifier: Modifier = Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        Text(SALE_LABEL, style = LottoType.meta.copy(fontWeight = FontWeight.Bold), color = lc.text3)
+        // 왼쪽 회차 글자와 가운데를 맞춘다
+        Text(left, style = LottoType.title.copy(lineHeight = LottoType.hero.lineHeight), color = lc.text)
+    }
 }
 
 /** 큰 회차 표시 (당첨번호·회차 상세). */
 @Composable
-fun DrawHero(env: Env, round: Int, label: String?, shareLabel: String) {
+fun DrawHero(env: Env, round: Int, label: String?, shareLabel: String, showSaleLeft: Boolean = false) {
     val w = env.draws.draws[round] ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        if (label != null) Text(label, style = LottoType.meta.copy(fontWeight = FontWeight.Bold), color = lc.text3)
-        Text("${round}회", style = LottoType.hero, color = lc.text)
-        Text("${Fmt.date(w.drawDate)} 추첨", style = LottoType.body, color = lc.text2)
+        val labelStyle = LottoType.meta.copy(fontWeight = FontWeight.Bold)
+        val left = if (showSaleLeft) Fmt.saleLeft(DrawSchedule.saleRemaining(env.now)) else null
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            fun wide(t: String, s: TextStyle) = measurer.measure(t, s).size.width
+            // 좁은 화면·큰 글씨에서 나란히 들어가지 않으면 남은 시간을 추첨일 아래로 내린다
+            val beside = left != null && maxOf(wide(label.orEmpty(), labelStyle), wide("${round}회", LottoType.hero)) +
+                with(LocalDensity.current) { 12.dp.roundToPx() } + maxOf(wide(SALE_LABEL, labelStyle), wide(left, LottoType.title)) <= constraints.maxWidth
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        if (label != null) Text(label, style = labelStyle, color = lc.text3)
+                        Text("${round}회", style = LottoType.hero, color = lc.text)
+                    }
+                    if (left != null && beside) SaleLeft(left)
+                }
+                Text("${Fmt.date(w.drawDate)} 추첨", style = LottoType.body, color = lc.text2)
+                if (left != null && !beside) SaleLeft(left, Modifier.padding(top = 8.dp))
+            }
+        }
         Gap(14)
-        BallRow(w.numbers, BallSize.LG, bonus = w.bonus, label = "${round}회 당첨번호 ")
+        BallRow(w.numbers, BallSize.LG, bonus = w.bonus, bonusCapGap = 5, label = "${round}회 당첨번호 ")
         Gap(16)
         kr.lottotto.app.ui.kit.BtnRow {
             LButton(shareLabel, { env.vm.shareDraw(round) }, flex(), style = BtnStyle.TONAL, icon = Ic.CHAT)
             // 홈·당첨번호·회차 상세 공통: 종이 복권 당첨 확인(QR·직접 입력)
-            LButton("당첨 확인", env.vm::openScan, flex(), icon = Ic.QR)
+            LButton("당첨 확인", { env.vm.openScan() }, flex(), icon = Ic.QR)
         }
         w.prize?.let { PrizeTable(it) }
     }

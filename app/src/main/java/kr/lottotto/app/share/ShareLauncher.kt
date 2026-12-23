@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import com.kakao.sdk.common.util.KakaoCustomTabsClient
@@ -20,6 +19,7 @@ import com.kakao.sdk.template.model.Link
 import com.kakao.sdk.template.model.TextTemplate
 import kr.lottotto.app.domain.Draw
 import kr.lottotto.app.ui.format.Fmt
+import kr.lottotto.app.ui.kit.BallPainter
 import java.io.File
 import java.time.LocalDate
 
@@ -144,13 +144,9 @@ class ShareLauncher(private val kakaoEnabled: Boolean) {
         val gap = 14f
         var x = 48f + r
         val y = 240f
-        val ballPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt(); typeface = Typeface.DEFAULT_BOLD; textSize = 40f; textAlign = Paint.Align.CENTER }
         fun ball(n: Int): Float {
             val cx = x
-            ballPaint.color = argbOf(n)
-            cv.drawOval(RectF(cx - r, y - r, cx + r, y + r), ballPaint)
-            cv.drawText("$n", cx, y + 14f, numPaint)
+            BallPainter.draw(cv, n, cx, y, r, 40f)
             x += r * 2 + gap
             return cx
         }
@@ -171,28 +167,16 @@ class ShareLauncher(private val kakaoEnabled: Boolean) {
         val top = 156f
         val rowH = (CARD_H - top - 20f) / games.size
         val r = minOf(22f, rowH / 2 - 3f)
-        val ballPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111111.toInt(); typeface = Typeface.DEFAULT_BOLD; textSize = r * 0.95f; textAlign = Paint.Align.CENTER }
         val letter = Paint(sub).apply { typeface = Typeface.DEFAULT_BOLD; textSize = r * 1.1f }
         games.forEachIndexed { i, g ->
             val cy = top + rowH * i + rowH / 2
             cv.drawText(Fmt.GAME_LETTERS[i].toString(), 48f, cy + r * 0.4f, letter)
             g.forEachIndexed { j, n ->
                 val cx = 110f + r + j * (r * 2 + 12f)
-                ballPaint.color = argbOf(n)
-                cv.drawOval(RectF(cx - r, cy - r, cx + r, cy + r), ballPaint)
-                cv.drawText("$n", cx, cy + r * 0.33f, numPaint)
+                BallPainter.draw(cv, n, cx, cy, r, r * 0.95f)
             }
         }
     }
-
-    private fun argbOf(n: Int): Int = when {
-        n <= 10 -> 0xFFF7C300
-        n <= 20 -> 0xFF5DB9EC
-        n <= 30 -> 0xFFFF6B6B
-        n <= 40 -> 0xFFA6AAB2
-        else -> 0xFF9DCF33
-    }.toInt()
 
     companion object {
         const val CARD_W = 800

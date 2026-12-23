@@ -45,6 +45,10 @@ enum class Ic(val path: String) {
     ALERT("M12 3.5 2.5 20h19zM12 10v4.5M12 17.5h.01"),
     STATS("M5 20V11M12 20V4M19 20v-6"),
     WIFI("M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0M12 19h.01"),
+    BELL("M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"),
+    SAVE("M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4 20h16"),
+    LOAD("M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4 20h16"),
+    TICKET("M5 3h14v18l-2.3-1.6L14.3 21 12 19.4 9.7 21l-2.4-1.6L5 21zM9 8h6M9 12h6"),
     CLOCK("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2");
 
     val vector: ImageVector by lazy {

@@ -1,6 +1,7 @@
 package kr.lottotto.app.domain
 
 import org.junit.Assert.assertEquals
+import kr.lottotto.app.ui.format.Fmt
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
@@ -26,6 +27,18 @@ class DrawScheduleTest {
         assertEquals(1252, DrawSchedule.nextRound(before))
         assertEquals(1252, DrawSchedule.scheduledRound(after))
         assertEquals(1253, DrawSchedule.nextRound(after))
+    }
+
+    @Test
+    fun `구매 남은 시간은 하루 이상이면 일과 시간, 하루 안이면 시간과 분으로 보인다`() {
+        fun left(d: Int, h: Int, mi: Int) = Fmt.saleLeft(DrawSchedule.saleRemaining(kst(2026, 11, d, h, mi)))
+        assertEquals("2일 8시간", left(26, 11, 30)) // 목요일
+        assertEquals("1일 0시간", left(27, 20, 0)) // 마감 정확히 하루 전
+        assertEquals("23시간 59분", left(27, 20, 1))
+        assertEquals("0시간 1분", left(28, 19, 59))
+        assertEquals("판매 마감", left(28, 20, 0))
+        assertEquals("판매 마감", left(28, 20, 34))
+        assertEquals("6일 23시간", left(28, 20, 35)) // 추첨 뒤에는 다음 회차 기준
     }
 
     @Test

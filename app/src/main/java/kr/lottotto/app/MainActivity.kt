@@ -1,5 +1,6 @@
 package kr.lottotto.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -21,8 +22,16 @@ import kr.lottotto.app.ui.theme.LottottoTheme
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels { AppViewModel.Factory }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.openTarget()?.let(vm::open)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 화면이 다시 만들어질 때(회전 등)나 최근 앱 목록에서 다시 열 때는 처음 들어온 알림을 되풀이해 열지 않는다
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) intent.openTarget()?.let(vm::open)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val dark = when (settings.theme) {

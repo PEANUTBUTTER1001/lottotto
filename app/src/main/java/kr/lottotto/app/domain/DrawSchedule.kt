@@ -18,6 +18,13 @@ object DrawSchedule {
 
     fun drawTime(round: Int): ZonedDateTime = ROUND1.plusWeeks((round - 1).toLong())
 
+    /** 판매 마감: 추첨일 오후 8시. */
+    fun saleClose(round: Int): ZonedDateTime = drawTime(round).withHour(20).withMinute(0)
+
+    /** 다음 추첨 회차의 구매 마감까지 남은 시간. 마감 뒤 추첨 전(오후 8시~8시 35분)이면 null. */
+    fun saleRemaining(now: Instant): Duration? =
+        Duration.between(now, saleClose(nextRound(now)).toInstant()).takeIf { it > Duration.ZERO }
+
     fun drawDate(round: Int): LocalDate = drawTime(round).toLocalDate()
 
     /** 추첨 시각이 지난 가장 최근 회차. 1회 추첨 전이면 0. */

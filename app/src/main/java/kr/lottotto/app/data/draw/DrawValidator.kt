@@ -101,6 +101,8 @@ object DrawValidator {
         if (!sizes) return null
         if ((p.winners + p.perGame + p.total).any { it < 0 } || p.firstBy.any { it < 0 }) return null
         if (p.firstBy.sumOf { it.toLong() } > p.winners[0]) return null
+        // 5등은 매회 나온다. 0명이면 집계 전 자료이므로 버리고 다음에 다시 받는다
+        if (p.winners[4] == 0L) return null
         return Prize(
             ranks = (0 until 5).map { PrizeRank(it + 1, p.winners[it], p.perGame[it], p.total[it]) },
             firstAuto = p.firstBy[0],

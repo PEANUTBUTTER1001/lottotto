@@ -68,6 +68,8 @@ import kr.lottotto.app.ui.kit.Meta
 import kr.lottotto.app.ui.kit.Note
 import kr.lottotto.app.ui.kit.SlipMark
 import kr.lottotto.app.ui.kit.SlipNumberGrid
+import androidx.compose.foundation.layout.FlowRow
+import kr.lottotto.app.domain.TicketBook
 import kr.lottotto.app.ui.kit.SecTitle
 import kr.lottotto.app.ui.kit.Seg
 import kr.lottotto.app.ui.kit.SegOption
@@ -83,8 +85,8 @@ import kr.lottotto.app.ui.theme.lc
 fun GenerateScreen(env: Env) {
     val c = env.ui.current ?: return
     val vm = env.vm
-    // 뽑은 게임이 모두 저장 목록에 있으면 `저장됨`
-    val saved = c.games.all { g -> env.saved.any { it.numbers.sorted() == g } }
+    // 1게임은 번호 칸, 5게임은 게임 칸에 같은 내용이 있으면 `저장됨` (R2)
+    val saved = if (c.games.size == 1) env.saved.any { it.numbers.sorted() == c.numbers } else env.bundles.any { TicketBook.sameGames(it.games, c.games) }
     // 화면 전용 배치(App.kt에서 공통 스크롤 밖): 번호는 남는 높이의 가운데, 버튼 4개는 아래 고정
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -124,9 +126,11 @@ fun GenerateScreen(env: Env) {
         HorizontalDivider(color = lc.line)
         // 1줄: 공유하기 | 저장하기, 2줄: 조건 설정 | 다시 뽑기
         Column(Modifier.fillMaxWidth().background(lc.bg).padding(horizontal = Dimens.gutter, vertical = 10.dp)) {
-            // 5회 뽑기: 체크하면 한 번에 5게임, 끄면 1게임 (오른쪽 정렬)
+            // 왼쪽: 뽑지 않고 직접 고르기 (R4). 오른쪽: 체크하면 한 번에 5게임, 끄면 1게임
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
+            TextBtn("번호 직접 저장", vm::openManualSave, Modifier.align(Alignment.CenterVertically), icon = Ic.PENCIL)
             Row(
-                Modifier.align(Alignment.End).heightIn(min = 48.dp)
+                Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp)
                     .toggleable(value = env.ui.fiveGames, role = Role.Checkbox, onValueChange = { vm.toggleFiveGames() })
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,6 +143,7 @@ fun GenerateScreen(env: Env) {
                     modifier = Modifier.padding(12.dp).scale(1.3f),
                 )
                 Text("5회 뽑기", style = LottoType.title, color = lc.text)
+            }
             }
             Gap(4)
             BtnRow {

@@ -55,11 +55,13 @@ data class PickCondition(
     val oddEven: Boolean = false,
 )
 
+@Serializable
 enum class TicketSource { QR, MANUAL }
 
-/** 종이 복권 한 장. 저장하지 않고 표시 후 폐기 (SEC-001). */
+/** 종이 복권 한 장. [serial]은 QR 끝 번호(같은 용지 중복 저장 방지용), 직접 입력이면 빈 값. */
 data class Ticket(
     val round: Int,
     val source: TicketSource,
     val games: List<List<Int>>,
+    val serial: String = "",
 )

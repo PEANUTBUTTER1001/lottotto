@@ -1,5 +1,12 @@
 package kr.lottotto.app.ui.scan
 
+import kr.lottotto.app.domain.TicketBook
+import kr.lottotto.app.ui.ScanMode
+import kr.lottotto.app.ui.ScanToast
+import kr.lottotto.app.ui.format.Fmt
+import kr.lottotto.app.ui.kit.Meta
+import kr.lottotto.app.ui.theme.lc
+import kr.lottotto.app.ui.ticket.waitText
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -67,8 +74,6 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.delay
-import kr.lottotto.app.domain.Ticket
-import kr.lottotto.app.domain.TicketQrParser
 import kr.lottotto.app.ui.Env
 import kr.lottotto.app.ui.ScanPhase
 import kr.lottotto.app.ui.kit.BtnRow
@@ -134,8 +139,8 @@ fun ScanScreen(env: Env) {
     Column(Modifier.fillMaxSize().background(Color(0xFF0D0E11)).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.CLOSE, "닫기", { vm.back() }, tint = Color.White)
-            Text("종이 복권 확인", Modifier.weight(1f).semantics { heading() }, style = LottoType.title, color = Color.White)
-            if (perm == CamPerm.GRANTED && scan.phase != ScanPhase.FOUND) {
+            Text(if (scan.mode == ScanMode.SAVE) "용지 저장" else "종이 복권 확인", Modifier.weight(1f).semantics { heading() }, style = LottoType.title, color = Color.White)
+            if (perm == CamPerm.GRANTED && (scan.phase != ScanPhase.FOUND || scan.mode == ScanMode.SAVE)) {
                 TextBtn(if (scan.flash) "플래시 끄기" else "플래시", vm::toggleFlash, icon = Ic.FLASH, color = Color.White)
             }
         }
@@ -144,7 +149,7 @@ fun ScanScreen(env: Env) {
             CamPerm.ASK -> Box(Modifier.weight(1f))
             CamPerm.DENIED, CamPerm.PERMANENT -> Denied(
                 Modifier.weight(1f),
-                onManual = vm::openManual,
+                onManual = { vm.openManual() },
                 retryLabel = if (perm == CamPerm.DENIED) "다시 허용" else "설정에서 허용",
                 onRetry = { if (perm == CamPerm.DENIED) launcher.launch(Manifest.permission.CAMERA) else openAppSettings(ctx) },
             )
@@ -157,7 +162,7 @@ private fun Denied(modifier: Modifier, onManual: () -> Unit, retryLabel: String,
     Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         LIcon(Ic.CAMOFF, tint = Color.White, size = 48.dp)
         Text("카메라를 쓸 수 없습니다", style = LottoType.title, color = Color.White)
-        Text("카메라 권한이 꺼져 있습니다.\n회차와 번호를 직접 입력해 확인할 수 있습니다.", style = LottoType.body, color = Color(0xFFC7CBD4), textAlign = TextAlign.Center)
+        Text("카메라 권한이 꺼져 있습니다.\n회차와 번호를 직접 입력할 수 있습니다.", style = LottoType.body, color = Color(0xFFC7CBD4), textAlign = TextAlign.Center)
         LButton("직접 입력", onManual, Modifier.fillMaxWidth(), style = BtnStyle.LIGHT, icon = Ic.PENCIL, large = true)
         LButton(retryLabel, onRetry, Modifier.fillMaxWidth(), style = BtnStyle.ON_DARK, large = true)
     }
@@ -167,14 +172,14 @@ private fun Denied(modifier: Modifier, onManual: () -> Unit, retryLabel: String,
 private fun CameraArea(env: Env, modifier: Modifier) {
     val vm = env.vm
     val scan = env.ui.scan
-    val onFound by rememberUpdatedState<(Ticket) -> Unit> { vm.scanFound(it) }
-    val onInvalid by rememberUpdatedState { if (env.ui.scan.phase == ScanPhase.SCANNING) vm.scanFail() }
+    val save = scan.mode == ScanMode.SAVE
     var camera by remember { mutableStateOf<Camera?>(null) }
     val scanning = scan.phase == ScanPhase.SCANNING
 
     // 일정 시간 안에 읽지 못하면 실패 안내 (반사광·훼손)
+    // 한 장이라도 저장한 연속 촬영에서는 다음 용지를 꺼내는 시간이므로 실패로 보지 않는다
     LaunchedEffect(scan.attempt, scan.phase) {
-        if (scan.phase == ScanPhase.SCANNING) {
+        if (scan.phase == ScanPhase.SCANNING && scan.added.isEmpty()) {
             delay(FAIL_AFTER_MS)
             vm.scanFail()
         }
@@ -182,19 +187,17 @@ private fun CameraArea(env: Env, modifier: Modifier) {
     LaunchedEffect(camera, scan.flash) { camera?.cameraControl?.enableTorch(scan.flash) }
 
     Box(modifier.fillMaxWidth()) {
-        CameraPreview(active = scanning, onCamera = { camera = it }, onDecoded = { raw ->
-            val t = TicketQrParser.parse(raw)
-            if (t != null) onFound(t) else onInvalid()
-        })
+        CameraPreview(active = scanning, onCamera = { camera = it }, onDecoded = vm::scanRaw)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Finder(found = scan.phase == ScanPhase.FOUND)
             }
             val hint = when (scan.phase) {
-                ScanPhase.FOUND -> "QR을 읽었습니다"
-                ScanPhase.SCANNING -> "복권의 QR을 네모 안에 맞춰 주세요"
+                ScanPhase.FOUND -> if (scan.toast == null) "QR을 읽었습니다" else ""
+                ScanPhase.SCANNING -> if (save && scan.added.isNotEmpty()) "다음 용지를 네모 안에 맞춰 주세요" else "복권의 QR을 네모 안에 맞춰 주세요"
                 ScanPhase.FAIL -> ""
             }
+            scan.toast?.let { ToastBox(it) }
             if (hint.isNotEmpty()) Text(hint, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = LottoType.body.copy(fontWeight = FontWeight.Bold), color = Color.White, textAlign = TextAlign.Center)
             if (scan.phase == ScanPhase.FAIL) {
                 Column(
@@ -209,13 +212,53 @@ private fun CameraArea(env: Env, modifier: Modifier) {
                     Text("빛 반사를 피하고 복권을 평평하게 펴 주세요.", style = LottoType.body, color = Color(0xFFC7CBD4))
                     BtnRow {
                         LButton("다시 촬영", vm::scanRetry, flex(), style = BtnStyle.PRIMARY, icon = Ic.REFRESH)
-                        LButton("직접 입력", vm::openManual, flex(), style = BtnStyle.ON_DARK, icon = Ic.PENCIL)
+                        LButton("직접 입력", { vm.openManual() }, flex(), style = BtnStyle.ON_DARK, icon = Ic.PENCIL)
                     }
                 }
+            } else if (save && scan.added.isNotEmpty()) {
+                ScanTray(env)
             } else {
                 // 촬영 중에도 직접 입력 상시 제공
-                LButton("직접 입력", vm::openManual, Modifier.fillMaxWidth().padding(16.dp), style = BtnStyle.ON_DARK, icon = Ic.PENCIL, large = true)
+                LButton("직접 입력", { vm.openManual() }, Modifier.fillMaxWidth().padding(16.dp), style = BtnStyle.ON_DARK, icon = Ic.PENCIL, large = true)
             }
+        }
+    }
+}
+
+/** 방금 읽은 용지 안내 (저장함·이미 저장한 용지). */
+@Composable
+private fun ToastBox(t: ScanToast) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LIcon(if (t.good) Ic.CHECK else Ic.INFO, tint = if (t.good) Color(0xFF18753A) else Color(0xFF7F4E00))
+        Text(t.text, style = LottoType.label, color = Color(0xFF14161B))
+    }
+}
+
+/** 연속 촬영에서 저장한 용지 수와 마침 (R7). */
+@Composable
+private fun ScanTray(env: Env) {
+    val vm = env.vm
+    val ids = env.ui.scan.added
+    val last = env.tickets.firstOrNull { it.id == ids.last() }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(lc.surface).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${ids.size}장 저장", Modifier.weight(1f), style = LottoType.title, color = lc.text)
+            TextBtn("방금 것 취소", vm::scanUndo, color = lc.primary)
+        }
+        if (last != null) {
+            val r = TicketBook.judge(last.games, env.draws.draws[last.round])
+            Meta("${last.round}회 · ${last.games.size}게임 · ${r?.let { Fmt.tally(it.tally) } ?: env.waitText(last.round)}")
+        }
+        BtnRow {
+            LButton("직접 입력", { vm.openManual() }, flex(), icon = Ic.PENCIL, large = true)
+            LButton("완료", vm::scanDone, flex(), style = BtnStyle.PRIMARY, large = true)
         }
     }
 }
