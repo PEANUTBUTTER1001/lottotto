@@ -21,8 +21,8 @@ android {
         applicationId = "kr.lottotto.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // D1: 운영자가 검증해 올린 회차 JSON 주소 (비어 있으면 번들 데이터만 사용)
@@ -92,6 +92,9 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
     implementation(libs.kakao.share)
+    // 앱을 닫은 상태의 당첨 결과 확인(R15)·홈 화면 위젯(R20)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.glance.appwidget)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

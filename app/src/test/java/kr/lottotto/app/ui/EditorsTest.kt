@@ -89,4 +89,17 @@ class EditorsTest {
         )
         assertEquals("많이 나온 숫자 · 넣기 7 · 홀짝 3개씩", Fmt.criteriaShort(PickCondition(PickMode.HOT, listOf(7), oddEven = true)))
     }
+
+    @Test
+    fun `게임 묶음은 빈 게임을 빼고 덜 고른 게임이 있으면 저장할 수 없다`() {
+        val full = listOf(6, 5, 4, 3, 2, 1)
+        val m = ManualInput(round = 1200, games = listOf(full, emptyList(), full, emptyList(), emptyList()), mode = ManualMode.GAME)
+        assertTrue(m.complete)
+        assertEquals(listOf(full.sorted(), full.sorted()), m.filled)
+        val partial = m.copy(games = m.games.toMutableList().also { it[1] = listOf(7) })
+        assertFalse(partial.complete)
+        assertEquals(1, partial.partial)
+        assertFalse(m.copy(games = List(5) { emptyList() }).complete)
+        assertFalse(m.copy(mode = ManualMode.SAVE).complete)
+    }
 }

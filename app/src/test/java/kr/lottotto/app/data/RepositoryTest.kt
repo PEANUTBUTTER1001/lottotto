@@ -1,5 +1,7 @@
 package kr.lottotto.app.data
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kr.lottotto.app.data.draw.DrawDto
 import kr.lottotto.app.data.draw.DrawFile
@@ -137,6 +139,50 @@ class RepositoryTest {
         r2.load()
         r2.refresh()
         assertEquals(3..5, source.lastRange)
+    }
+
+    @Test
+    fun `확인 도중 취소돼도 다음 확인이 막히지 않는다`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        var calls = 0
+        val source = object : DrawSource {
+            override val available = true
+            override val providesPrize = false
+            override suspend fun fetch(from: Int, to: Int): Result<List<DrawDto>> {
+                if (++calls == 1) {
+                    started.complete(Unit)
+                    CompletableDeferred<Unit>().await() // 응답이 오지 않음
+                }
+                return Result.success(listOf(dto(2)))
+            }
+        }
+        val seed = JsonFileStore.JSON.encodeToString(DrawFile.serializer(), DrawFile(draws = listOf(dto(1))))
+        val repo = DrawRepository({ seed }, JsonFileStore(File(tmp.newFolder(), "d.json"), DrawFile.serializer()) { DrawFile() }, source, { true })
+        repo.load()
+        val job = launch { repo.refresh() }
+        started.await()
+        job.cancel()
+        job.join()
+        assertFalse(repo.state.value.refreshing)
+        repo.refresh()
+        assertEquals(2, repo.state.value.latest)
+    }
+
+    @Test
+    fun `집계 전이라 모두 0인 당첨금은 버려 다시 받게 한다`() {
+        val zero = List(5) { 0L }
+        assertNull(DrawValidator.toPrize(PrizeDto(zero, zero, zero, listOf(0, 0, 0))))
+        assertNotNull(DrawValidator.toPrize(prize))
+    }
+
+    @Test
+    fun `여러 곳에서 동시에 설정을 바꿔도 서로 지우지 않는다`() {
+        val f = File(tmp.newFolder(), "s.json")
+        val s = SettingsRepository(JsonFileStore(f, AppSettings.serializer()) { AppSettings() })
+        val ts = List(4) { Thread { repeat(50) { s.update { it.copy(seenRound = (it.seenRound ?: 0) + 1) } } } }
+        ts.forEach(Thread::start)
+        ts.forEach(Thread::join)
+        assertEquals(200, s.settings.value.seenRound)
     }
 
     @Test

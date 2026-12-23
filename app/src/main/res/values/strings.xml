@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">로또또</string>
+    <string name="widget_description">추첨일과 당첨번호, 내 용지 결과를 보여 줍니다.</string>
 </resources>

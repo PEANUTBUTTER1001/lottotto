@@ -1,6 +1,6 @@
 package kr.lottotto.app.domain
 
-/** 등수 판정 결과. rank=0이면 당첨 없음. */
+/** 등수 판정 결과. rank=0이면 낙첨. */
 data class Judgement(
     val matchCount: Int,
     val bonusHit: Boolean,
@@ -11,8 +11,12 @@ data class Judgement(
 /** 프로토타입 judge 1:1 이식. 6=1등, 5+보너스=2등, 5=3등, 4=4등, 3=5등. 저장 번호 비교와 복권 확인에 같은 규칙 사용. */
 object TicketJudge {
 
-    /** 게임당 고정 당첨금(4·5등). 1~3등은 공식 발표 확인 안내. */
-    val FIXED_PRIZE: Map<Int, String> = mapOf(4 to "5만 원", 5 to "5천 원")
+    /** 게임당 고정 당첨금(4·5등). */
+    val FIXED_PRIZE: Map<Int, Long> = mapOf(4 to 50_000L, 5 to 5_000L)
+
+    /** 1게임당 당첨금(세금 빼기 전). 공식 자료가 아직 없으면 4·5등은 고정 금액, 1~3등은 null(`당첨금 확인 중`). */
+    fun prizeOf(rank: Int, draw: Draw): Long? =
+        draw.prize?.ranks?.firstOrNull { it.rank == rank }?.perGame?.takeIf { it > 0 } ?: FIXED_PRIZE[rank]
 
     fun judge(numbers: List<Int>, draw: Draw): Judgement {
         val win = draw.numbers.toSet()

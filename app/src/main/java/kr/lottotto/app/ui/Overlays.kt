@@ -58,11 +58,14 @@ import kr.lottotto.app.ui.kit.StateBox
 import kr.lottotto.app.ui.kit.StateKind
 import kr.lottotto.app.ui.kit.TextBtn
 import kr.lottotto.app.ui.saved.RoundPickSheet
+import kr.lottotto.app.ui.saved.BundleActionsSheet
+import kr.lottotto.app.ui.saved.NameSheet
 import kr.lottotto.app.ui.saved.SavedActionsSheet
 import kr.lottotto.app.ui.saved.SavedDetailSheet
 import kr.lottotto.app.ui.saved.ManualSaveFooter
 import kr.lottotto.app.ui.saved.ManualSaveSheet
 import kr.lottotto.app.ui.settings.AppDocs
+import kr.lottotto.app.ui.settings.BuyTimeSheet
 import kr.lottotto.app.ui.settings.DocBlock
 import kr.lottotto.app.ui.theme.LottoType
 import kr.lottotto.app.ui.theme.lc
@@ -120,6 +123,9 @@ fun Overlays(env: Env) {
                                 is Sheet.Share -> ShareSheet(env, sheet.card)
                                 is Sheet.SavedActions -> SavedActionsSheet(env, sheet.id)
                                 is Sheet.SavedDetail -> SavedDetailSheet(env, sheet.id)
+                                is Sheet.BundleActions -> BundleActionsSheet(env, sheet.id)
+                                is Sheet.Name -> NameSheet(env, sheet.tab, sheet.id)
+                                Sheet.BuyTime -> BuyTimeSheet(env)
                                 is Sheet.RoundPick, Sheet.ManualSave -> Unit
                             }
                         }
@@ -131,17 +137,36 @@ fun Overlays(env: Env) {
 
     when (val d = env.ui.dialog) {
         null -> Unit
-        Dialog.ConfirmClearAll -> AlertDialog(
-            onDismissRequest = vm::closeDialog,
-            title = { Text("저장한 번호를 모두 지울까요?", style = LottoType.title) },
-            text = { Text("${env.saved.size}개가 이 휴대폰에서 지워집니다. 되돌릴 수 없습니다.", style = LottoType.body) },
-            confirmButton = { LButton("모두 지우기", vm::clearAll, style = BtnStyle.DANGER) },
-            dismissButton = { TextBtn("취소", vm::closeDialog) },
-            containerColor = lc.surface,
-        )
+        is Dialog.ConfirmClear -> {
+            val (name, count) = when (d.tab) {
+                VaultTab.PICKS -> "번호를" to "${env.saved.size}개가"
+                VaultTab.GAMES -> "게임을" to "${env.bundles.size}묶음이"
+                VaultTab.TICKETS -> "용지를" to "${env.tickets.size}장이"
+            }
+            Confirm(env, "저장한 $name 모두 지울까요?", "$count 이 휴대폰에서 지워집니다. 되돌릴 수 없습니다.") {
+                LButton("모두 지우기", { vm.clear(d.tab) }, style = BtnStyle.DANGER)
+            }
+        }
+        is Dialog.ConfirmRestore -> {
+            val a = d.file.add
+            Confirm(
+                env, "백업 파일을 불러올까요?",
+                "${Fmt.mdt(Instant.ofEpochMilli(d.file.createdAtEpochMs))}에 만든 파일입니다. 번호 ${a.numbers.size}개, 게임 ${a.games.size}묶음, 용지 ${a.tickets.size}장을 더합니다. 이미 있는 것은 건너뜁니다.",
+            ) { LButton("불러오기", { vm.restoreBackup(a) }, style = BtnStyle.PRIMARY) }
+        }
         is Dialog.Doc -> DocDialog(env, d.name)
     }
 }
+
+@Composable
+private fun Confirm(env: Env, title: String, body: String, ok: @Composable () -> Unit) = AlertDialog(
+    onDismissRequest = env.vm::closeDialog,
+    title = { Text(title, style = LottoType.title) },
+    text = { Text(body, style = LottoType.body) },
+    confirmButton = ok,
+    dismissButton = { TextBtn("취소", env.vm::closeDialog) },
+    containerColor = lc.surface,
+)
 
 /** 한국어 제목을 어절 단위로 줄바꿈 (Android 13 이상, 그 아래는 기본 줄바꿈). */
 private val PhraseBreak = androidx.compose.ui.text.style.LineBreak(
@@ -160,8 +185,14 @@ private fun sheetTitle(env: Env, s: Sheet): String = when (s) {
     Sheet.Cond -> "조건 설정"
     is Sheet.Stats -> "최근 50회 출현 횟수"
     is Sheet.Share -> "공유 내용"
-    is Sheet.SavedActions -> env.saved.firstOrNull { it.id == s.id }?.let { "${Fmt.mdt(Instant.ofEpochMilli(it.savedAtEpochMs))} 번호" } ?: ""
-    is Sheet.SavedDetail -> "저장한 번호"
+    is Sheet.SavedActions -> env.saved.firstOrNull { it.id == s.id }?.let { it.name ?: "${Fmt.mdt(Instant.ofEpochMilli(it.savedAtEpochMs))} 번호" } ?: ""
+    is Sheet.SavedDetail -> env.saved.firstOrNull { it.id == s.id }?.name ?: "저장한 번호"
+    is Sheet.BundleActions -> env.bundles.firstOrNull { it.id == s.id }?.let { it.name ?: "${Fmt.mdt(Instant.ofEpochMilli(it.savedAtEpochMs))} 게임" } ?: ""
+    is Sheet.Name -> {
+        val named = if (s.tab == VaultTab.GAMES) env.bundles.firstOrNull { it.id == s.id }?.name else env.saved.firstOrNull { it.id == s.id }?.name
+        if (named != null) "이름 바꾸기" else "이름 정하기"
+    }
+    Sheet.BuyTime -> "구매 알림 시각"
     Sheet.ManualSave -> "번호 직접 저장"
     is Sheet.RoundPick -> "회차 선택"
 }

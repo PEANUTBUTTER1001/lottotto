@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -54,7 +55,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.lottotto.app.data.draw.DrawData
+import kr.lottotto.app.data.saved.SavedBundle
 import kr.lottotto.app.data.saved.SavedPick
+import kr.lottotto.app.data.saved.SavedTicket
 import kr.lottotto.app.data.settings.AppSettings
 import kr.lottotto.app.domain.DrawStatus
 import kr.lottotto.app.ui.draws.DrawDetailScreen
@@ -71,9 +74,12 @@ import kr.lottotto.app.ui.manual.ManualScreen
 import kr.lottotto.app.ui.saved.SavedScreen
 import kr.lottotto.app.ui.scan.ScanScreen
 import kr.lottotto.app.ui.settings.SettingsScreen
+import kr.lottotto.app.ui.settings.openNotifySettings
 import kr.lottotto.app.ui.theme.Dimens
 import kr.lottotto.app.ui.theme.LottoType
 import kr.lottotto.app.ui.theme.lc
+import kr.lottotto.app.ui.ticket.MyTicketScreen
+import kr.lottotto.app.ui.ticket.RecordsScreen
 import kr.lottotto.app.ui.ticket.TicketScreen
 import java.time.Instant
 
@@ -83,6 +89,8 @@ data class Env(
     val ui: UiState,
     val draws: DrawData,
     val saved: List<SavedPick>,
+    val bundles: List<SavedBundle>,
+    val tickets: List<SavedTicket>,
     val settings: AppSettings,
     val online: Boolean,
     val now: Instant,
@@ -95,10 +103,12 @@ fun LottottoRoot(vm: AppViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val draws by vm.draws.collectAsStateWithLifecycle()
     val saved by vm.saved.collectAsStateWithLifecycle()
+    val bundles by vm.bundles.collectAsStateWithLifecycle()
+    val tickets by vm.tickets.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
-    val env = Env(vm, ui, draws, saved, settings, online, now)
+    val env = Env(vm, ui, draws, saved, bundles, tickets, settings, online, now)
 
     // 화면이 보일 때만 자동 조회하고, 다시 보이면 자동 조회 횟수를 초기화한다 (ADR-010 보완)
     LifecycleStartEffect(vm) {
@@ -115,10 +125,12 @@ fun LottottoRoot(vm: AppViewModel) {
     }
 
     val snackHost = remember { SnackbarHostState() }
+    val ctx = LocalContext.current
     LaunchedEffect(ui.snack?.id) {
         val s = ui.snack ?: return@LaunchedEffect
         val r = snackHost.showSnackbar(s.text, s.actionLabel, withDismissAction = false, duration = if (s.action != null) SnackbarDuration.Long else SnackbarDuration.Short)
         vm.onSnackResult(s.id, r == SnackbarResult.ActionPerformed)
+        if (r == SnackbarResult.ActionPerformed && s.action == SnackAction.NotifySettings) openNotifySettings(ctx)
     }
 
     val holder = rememberSaveableStateHolder()
@@ -130,7 +142,7 @@ fun LottottoRoot(vm: AppViewModel) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 AppBar(env)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    holder.SaveableStateProvider(routeKey(route)) {
+                    holder.SaveableStateProvider(routeKey(route, ui.vaultTab)) {
                         when (route) {
                             Route.Manual -> ManualScreen(env) // 하단 고정 버튼이 있어 자체 스크롤
                             Route.Generate -> GenerateScreen(env) // 번호 가운데 + 하단 고정 버튼, 자체 스크롤
@@ -154,6 +166,8 @@ fun LottottoRoot(vm: AppViewModel) {
                                         is Route.DrawDetail -> DrawDetailScreen(env, route.round)
                                         Route.Settings -> SettingsScreen(env)
                                         Route.TicketResult -> TicketScreen(env)
+                                        is Route.MyTicket -> MyTicketScreen(env, route.id)
+                                        Route.Records -> RecordsScreen(env)
                                         else -> Unit
                                     }
                                 }
@@ -171,8 +185,10 @@ fun LottottoRoot(vm: AppViewModel) {
                         val m = Modifier.fillMaxWidth().padding(horizontal = Dimens.gutter, vertical = 10.dp)
                         if (route == Route.Home) {
                             LButton("번호 뽑기", vm::quickPick, m, style = BtnStyle.PRIMARY, icon = Ic.DICE, large = true)
-                        } else {
-                            LButton("번호 직접 저장", vm::openManualSave, m, style = BtnStyle.TONAL, icon = Ic.PENCIL)
+                        } else when (ui.vaultTab) {
+                            VaultTab.PICKS -> LButton("번호 직접 저장", vm::openManualSave, m, style = BtnStyle.TONAL, icon = Ic.PENCIL, large = true)
+                            VaultTab.GAMES -> LButton("게임 직접 저장", { vm.openManual(game = true) }, m, style = BtnStyle.TONAL, icon = Ic.PENCIL, large = true)
+                            VaultTab.TICKETS -> LButton("용지 저장", { vm.openScan(ScanMode.SAVE) }, m, style = BtnStyle.PRIMARY, icon = Ic.QR, large = true)
                         }
                     }
                 }
@@ -185,8 +201,10 @@ fun LottottoRoot(vm: AppViewModel) {
     }
 }
 
-private fun routeKey(r: Route): String = when (r) {
+private fun routeKey(r: Route, tab: VaultTab): String = when (r) {
     is Route.DrawDetail -> "draw-${r.round}"
+    is Route.MyTicket -> "ticket-${r.id}"
+    Route.Saved -> "saved-$tab" // 칸마다 스크롤 위치를 따로 기억
     else -> r.toString()
 }
 
@@ -195,12 +213,18 @@ private fun AppBar(env: Env) {
     val r = env.ui.route
     val title = when (r) {
         Route.Home -> null
-        Route.Saved -> "저장한 번호"
+        Route.Saved -> "보관함"
         Route.Draws -> "당첨번호"
         Route.Settings -> "설정"
         Route.Generate -> "번호 뽑기"
         is Route.DrawDetail -> "${r.round}회 당첨번호"
-        Route.Manual -> "직접 입력"
+        Route.Manual -> when (env.ui.manual?.mode) {
+            ManualMode.GAME -> "게임 직접 저장"
+            ManualMode.SAVE -> "용지 직접 입력"
+            else -> "직접 입력"
+        }
+        is Route.MyTicket -> "내 용지"
+        Route.Records -> "구매·당첨 기록"
         Route.TicketResult -> "복권 확인 결과"
         Route.Scan -> ""
     }
@@ -225,7 +249,7 @@ private fun AppBar(env: Env) {
 
 @Composable
 private fun NavBar(env: Env) {
-    val items = listOf(Triple(Route.Home, "홈", Ic.HOME), Triple(Route.Saved, "저장한 번호", Ic.BOOKMARK), Triple(Route.Draws, "당첨번호", Ic.DRAWS), Triple(Route.Settings, "설정", Ic.TUNE))
+    val items = listOf(Triple(Route.Home, "홈", Ic.HOME), Triple(Route.Saved, "보관함", Ic.BOOKMARK), Triple(Route.Draws, "당첨번호", Ic.DRAWS), Triple(Route.Settings, "설정", Ic.TUNE))
     Column(Modifier.fillMaxWidth().background(lc.surface)) {
         HorizontalDivider(color = lc.line)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp)) {

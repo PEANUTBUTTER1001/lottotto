@@ -40,6 +40,8 @@ import kr.lottotto.app.ui.Gap
 import kr.lottotto.app.ui.RoundPickKind
 import kr.lottotto.app.ui.format.Fmt
 import kr.lottotto.app.ui.generate.InlineMsg
+import kr.lottotto.app.ui.ManualMode
+import kr.lottotto.app.ui.kit.Note
 import kr.lottotto.app.ui.kit.Ball
 import kr.lottotto.app.ui.kit.BallSize
 import kr.lottotto.app.ui.kit.BtnStyle
@@ -67,6 +69,9 @@ fun ManualScreen(env: Env) {
     val pending = env.draws.latest == null || m.round > (env.draws.latest ?: 0)
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.gutter, vertical = 4.dp)) {
+            if (m.mode == ManualMode.GAME) {
+                Note("A~E게임에 숫자를 6개씩 고르세요. 비워 둔 게임은 빼고 저장합니다.", Modifier.padding(top = 4.dp))
+            } else {
             Meta("회차", Modifier.padding(top = 4.dp, bottom = 4.dp))
             FlatList {
                 ListRow(
@@ -74,6 +79,7 @@ fun ManualScreen(env: Env) {
                     onClick = { vm.openRoundPick(RoundPickKind.MANUAL) }, chevron = false,
                     trailing = { LIcon(Ic.DOWN, tint = lc.text3) },
                 )
+            }
             }
             Text("게임", Modifier.padding(top = 16.dp, bottom = 6.dp), style = LottoType.meta.copy(fontWeight = FontWeight.Bold), color = lc.text2)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,7 +107,7 @@ fun ManualScreen(env: Env) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${letter}게임 · ${g.size}/6", Modifier.weight(1f), style = LottoType.label, color = lc.text)
                 TextBtn("지우기", { vm.manual { it.clearActive() } }, enabled = g.isNotEmpty())
-                if (m.games.size > 1) TextBtn("게임 빼기", { vm.manual { it.removeActive() } }, color = lc.danger)
+                if (m.games.size > 1 && m.mode != ManualMode.GAME) TextBtn("게임 빼기", { vm.manual { it.removeActive() } }, color = lc.danger)
             }
             Row(Modifier.clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 g.sorted().forEach { Ball(it, BallSize.SM) }
@@ -123,8 +129,23 @@ fun ManualScreen(env: Env) {
         }
         HorizontalDivider(color = lc.line)
         Column(Modifier.fillMaxWidth().background(lc.bg).padding(horizontal = Dimens.gutter, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            LButton("결과 확인", vm::manualSubmit, Modifier.fillMaxWidth(), style = BtnStyle.PRIMARY, large = true, enabled = m.complete)
-            if (!m.complete) Meta("모든 게임에 숫자 6개를 골라 주세요", Modifier.padding(top = 6.dp))
+            val label = when (m.mode) {
+                ManualMode.CHECK -> "결과 확인"
+                ManualMode.SAVE -> "용지 저장"
+                ManualMode.GAME -> if (m.complete) "${m.filled.size}게임 저장하기" else "저장하기"
+            }
+            LButton(label, vm::manualSubmit, Modifier.fillMaxWidth(), style = BtnStyle.PRIMARY, icon = if (m.mode == ManualMode.GAME) Ic.BOOKMARK else null, large = true, enabled = m.complete)
+            if (!m.complete) {
+                val p = m.partial
+                Meta(
+                    when {
+                        m.mode != ManualMode.GAME -> "모든 게임에 숫자 6개를 골라 주세요"
+                        p != null -> "${Fmt.GAME_LETTERS[p]}게임 숫자를 ${6 - m.games[p].size}개 더 고르세요"
+                        else -> "숫자를 골라 주세요"
+                    },
+                    Modifier.padding(top = 6.dp),
+                )
+            }
         }
     }
 }

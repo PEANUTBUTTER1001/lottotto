@@ -39,4 +39,12 @@ class TicketQrParserTest {
         val g = "q010203040506"
         assertNull(TicketQrParser.parse("?v=1251" + g.repeat(6)))
     }
+
+    @Test
+    fun `5게임 미만이면 0으로 채운 자리를 건너뛰고 끝 번호를 남긴다`() {
+        val t = TicketQrParser.parse("?v=1251q010203040506" + "n000000000000".repeat(4) + "1234567890")!!
+        assertEquals(1, t.games.size)
+        assertEquals("1234567890", t.serial)
+        assertNull(TicketQrParser.parse("?v=1251" + "n000000000000".repeat(5)))
+    }
 }
